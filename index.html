@@ -809,7 +809,7 @@
             <div class="p-4 max-w-md mx-auto space-y-3.5">
                 <div class="bg-white p-4 rounded-3xl shadow-2xs border border-gray-100 space-y-2.5">
                     <h3 class="font-bold text-gray-700 text-xs">Save Drive Document Link</h3>
-                    <input type="text" id="doc-title" placeholder="Document Name (e.g., Aadhaar / Marksheet)" class="w-full px-3.5 py-2.5 bg-[#F8F9FA] border border-gray-100 rounded-xl text-xs focus:outline-none">
+                    <input type="text" id="doc-title" placeholder="Document Name (e.g., Document / Marksheet)" class="w-full px-3.5 py-2.5 bg-[#F8F9FA] border border-gray-100 rounded-xl text-xs focus:outline-none">
                     <input type="text" id="doc-link" placeholder="Paste Cloud / Drive Link" class="w-full px-3.5 py-2.5 bg-[#F8F9FA] border border-gray-100 rounded-xl text-xs focus:outline-none">
                     <button onclick="saveDataItem('Documents')" class="w-full bg-rose-500 text-white font-semibold py-2.5 rounded-xl text-xs cursor-pointer shadow-md">Save Link Vault</button>
                 </div>
@@ -971,6 +971,21 @@
                 sessionStorage.setItem('PMS_Session_Active', 'true');
                 switchPage('page1', 'page2');
             } else { errEl.classList.remove('hidden'); }
+        }
+
+        function renderSettingsInfo() {
+            const phoneEl = document.getElementById('settings-user-phone');
+            if(phoneEl) phoneEl.innerText = "+91 " + getActiveUser();
+
+            const avatarContainer = document.getElementById('profile-avatar-container');
+            const savedAvatar = localStorage.getItem('PMS_USER_AVATAR');
+            if(avatarContainer) {
+                if(savedAvatar) {
+                    avatarContainer.innerHTML = `<img src="${savedAvatar}" class="w-full h-full object-cover">`;
+                } else {
+                    avatarContainer.innerText = "T";
+                }
+            }
         }
 
         function changeLoginCredentialsPrompt() {
@@ -1431,17 +1446,20 @@
                 }
             } catch(e) { console.error("Schedule Render Error:", e); }
 
-            /* BOOKMARKS LIST */
+            /* BOOKMARKS LIST (FIXED WITH DELETE BUTTON & TRUNCATED LONG URLS) */
             try {
                 const bmList = document.getElementById('bm-logs-list');
                 if(bmList) {
                     let db = getSafeData('BookmarksFolder', []);
-                    bmList.innerHTML = db.map(item => `
+                    bmList.innerHTML = db.length === 0 ? `<p class="text-xs text-gray-400 text-center py-4 bg-white rounded-2xl">No bookmarks saved yet.</p>` : db.map(item => `
                         <div class="bg-white p-3 rounded-2xl border border-gray-100 flex justify-between items-center shadow-3xs">
-                            <span class="text-xs font-bold text-gray-800">${item.title}</span>
+                            <div class="max-w-[65%] overflow-hidden">
+                                <span class="text-xs font-bold text-gray-800 block truncate">${item.title}</span>
+                                <span class="text-[9px] text-gray-400 block truncate">${item.url}</span>
+                            </div>
                             <div class="flex items-center gap-2">
                                 <a href="${item.url}" target="_blank" class="text-xs font-bold text-pink-600 bg-pink-50 px-2.5 py-1 rounded-lg">🔗 Open</a>
-                                <button onclick="deleteLocalRecord('BookmarksFolder', ${item.id})" class="text-xs text-red-300">🗑️</button>
+                                <button onclick="deleteLocalRecord('BookmarksFolder', ${item.id})" class="text-xs text-red-500 font-bold bg-red-50 px-2 py-1 rounded-lg">🗑️</button>
                             </div>
                         </div>`).join('');
                 }
@@ -1581,6 +1599,15 @@
                     }).join(''); 
                 }
             } catch(e) { console.error("Marks Render Error:", e); }
+        }
+
+        function getGradeInfo(obt, tot) {
+            let pct = (obt / tot) * 100;
+            if(pct >= 90) return { grade: 'A+', badge: 'bg-emerald-100 text-emerald-800' };
+            if(pct >= 75) return { grade: 'A', badge: 'bg-blue-100 text-blue-800' };
+            if(pct >= 60) return { grade: 'B', badge: 'bg-indigo-100 text-indigo-800' };
+            if(pct >= 40) return { grade: 'C', badge: 'bg-amber-100 text-amber-800' };
+            return { grade: 'F', badge: 'bg-rose-100 text-rose-800' };
         }
 
         function updateQuickSummaryStats() {
@@ -1772,6 +1799,10 @@
                 if(statusEl) statusEl.innerText = "🟢 All Data Backed Up • Last Sync: Today";
                 alert("Data Synced to Cloud Sheet!"); 
             }, 1200); 
+        }
+
+        function toggleChipPill(el) {
+            if(el) el.classList.toggle('active');
         }
 
         window.addEventListener('online', () => { syncAllLocalDataToCloud(); });
