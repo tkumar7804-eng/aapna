@@ -809,7 +809,7 @@
             <div class="p-4 max-w-md mx-auto space-y-3.5">
                 <div class="bg-white p-4 rounded-3xl shadow-2xs border border-gray-100 space-y-2.5">
                     <h3 class="font-bold text-gray-700 text-xs">Save Drive Document Link</h3>
-                    <input type="text" id="doc-title" placeholder="Document Name (e.g., Document / Marksheet)" class="w-full px-3.5 py-2.5 bg-[#F8F9FA] border border-gray-100 rounded-xl text-xs focus:outline-none">
+                    <input type="text" id="doc-title" placeholder="Document Name (e.g., ID / Marksheet)" class="w-full px-3.5 py-2.5 bg-[#F8F9FA] border border-gray-100 rounded-xl text-xs focus:outline-none">
                     <input type="text" id="doc-link" placeholder="Paste Cloud / Drive Link" class="w-full px-3.5 py-2.5 bg-[#F8F9FA] border border-gray-100 rounded-xl text-xs focus:outline-none">
                     <button onclick="saveDataItem('Documents')" class="w-full bg-rose-500 text-white font-semibold py-2.5 rounded-xl text-xs cursor-pointer shadow-md">Save Link Vault</button>
                 </div>
@@ -1152,8 +1152,158 @@
             if(menu) menu.classList.add('hidden');
         }
 
+        /* TEST CONTROL & SUBJECT MANAGEMENT FUNCTIONS */
         let subjectsDb = getSafeData('AcademicSubjects', [{ id: 1, name: "GSC", book: "Standard GSC Book ✏️", chapters: [] }]);
         let activeSubjectId = subjectsDb[0]?.id || 1;
+
+        function renderSubjectTabs() {
+            subjectsDb = getSafeData('AcademicSubjects', [{ id: 1, name: "GSC", book: "Standard GSC Book ✏️", chapters: [] }]);
+            const container = document.getElementById('subject-tabs-container');
+            if (!container) return;
+
+            if (subjectsDb.length === 0) {
+                subjectsDb = [{ id: Date.now(), name: "General", book: "Standard Book ✏️", chapters: [] }];
+                setSafeData('AcademicSubjects', subjectsDb);
+            }
+
+            if (!subjectsDb.some(s => s.id === activeSubjectId)) {
+                activeSubjectId = subjectsDb[0].id;
+            }
+
+            container.innerHTML = subjectsDb.map(s => `
+                <button onclick="selectSubject(${s.id})" class="px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${s.id === activeSubjectId ? 'bg-cyan-500 text-white shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}">
+                    ${s.name}
+                </button>
+            `).join('');
+
+            const currentSubject = subjectsDb.find(s => s.id === activeSubjectId);
+            const bookTitle = document.getElementById('book-display-title');
+            if (bookTitle && currentSubject) {
+                bookTitle.innerText = currentSubject.book || "Standard Book ✏️";
+            }
+        }
+
+        function selectSubject(id) {
+            activeSubjectId = id;
+            renderSubjectTabs();
+            renderChaptersList();
+        }
+
+        function addNewSubjectPrompt() {
+            let name = prompt("Enter New Subject Name (e.g. Science, Maths):");
+            if (!name || !name.trim()) return;
+            let book = prompt("Enter Reference Book Title:", "Standard Book ✏️") || "Standard Book ✏️";
+
+            subjectsDb = getSafeData('AcademicSubjects', []);
+            let newSub = { id: Date.now(), name: name.trim(), book: book.trim(), chapters: [] };
+            subjectsDb.push(newSub);
+            setSafeData('AcademicSubjects', subjectsDb);
+
+            activeSubjectId = newSub.id;
+            renderSubjectTabs();
+            renderChaptersList();
+            renderStoredLists();
+            sendToCloudBackground('AcademicSubjects', subjectsDb);
+            alert(`✅ Subject "${name}" Added Successfully!`);
+        }
+
+        function deleteCurrentSubject() {
+            subjectsDb = getSafeData('AcademicSubjects', []);
+            let curSub = subjectsDb.find(s => s.id === activeSubjectId);
+            if (!curSub) return;
+
+            if (confirm(`Are you sure you want to delete subject "${curSub.name}" and all its chapters?`)) {
+                subjectsDb = subjectsDb.filter(s => s.id !== activeSubjectId);
+                setSafeData('AcademicSubjects', subjectsDb);
+
+                if (subjectsDb.length > 0) {
+                    activeSubjectId = subjectsDb[0].id;
+                } else {
+                    activeSubjectId = null;
+                }
+
+                renderSubjectTabs();
+                renderChaptersList();
+                renderStoredLists();
+                sendToCloudBackground('AcademicSubjects', subjectsDb);
+            }
+        }
+
+        function saveNewChapter() {
+            subjectsDb = getSafeData('AcademicSubjects', []);
+            let curSub = subjectsDb.find(s => s.id === activeSubjectId);
+            if (!curSub) return alert("Please select or add a subject first.");
+
+            let chNum = document.getElementById('ch-number').value.trim();
+            let chTitle = document.getElementById('ch-title').value.trim();
+            let chLink = document.getElementById('ch-test-link').value.trim();
+            let pdfInput = document.getElementById('ch-pdf-upload');
+
+            if (!chTitle) return alert("Please enter Chapter Title.");
+
+            let chapterObj = {
+                id: Date.now(),
+                number: chNum || "1",
+                title: chTitle,
+                link: chLink,
+                pdfName: pdfInput.files[0] ? pdfInput.files[0].name : ""
+            };
+
+            if (!curSub.chapters) curSub.chapters = [];
+            curSub.chapters.unshift(chapterObj);
+
+            setSafeData('AcademicSubjects', subjectsDb);
+
+            document.getElementById('ch-number').value = '';
+            document.getElementById('ch-title').value = '';
+            document.getElementById('ch-test-link').value = '';
+            pdfInput.value = '';
+
+            renderChaptersList();
+            renderStoredLists();
+            sendToCloudBackground('AcademicSubjects', subjectsDb);
+            alert("✅ Chapter Entry Saved!");
+        }
+
+        function deleteChapter(chapterId) {
+            subjectsDb = getSafeData('AcademicSubjects', []);
+            let curSub = subjectsDb.find(s => s.id === activeSubjectId);
+            if (curSub && curSub.chapters) {
+                if (confirm("Delete this chapter?")) {
+                    curSub.chapters = curSub.chapters.filter(c => c.id !== chapterId);
+                    setSafeData('AcademicSubjects', subjectsDb);
+                    renderChaptersList();
+                    renderStoredLists();
+                    sendToCloudBackground('AcademicSubjects', subjectsDb);
+                }
+            }
+        }
+
+        function renderChaptersList() {
+            const container = document.getElementById('chapters-list');
+            if (!container) return;
+
+            subjectsDb = getSafeData('AcademicSubjects', []);
+            let curSub = subjectsDb.find(s => s.id === activeSubjectId);
+
+            if (!curSub || !curSub.chapters || curSub.chapters.length === 0) {
+                container.innerHTML = `<p class="text-xs text-gray-400 text-center py-4 bg-white rounded-2xl">No chapters added for this subject yet.</p>`;
+                return;
+            }
+
+            container.innerHTML = curSub.chapters.map(ch => `
+                <div class="bg-white p-3.5 rounded-2xl border border-gray-100 shadow-3xs space-y-1">
+                    <div class="flex justify-between items-start">
+                        <h4 class="text-xs font-bold text-gray-800">Ch ${ch.number}: ${ch.title}</h4>
+                        <button onclick="deleteChapter(${ch.id})" class="text-xs text-red-400">🗑️</button>
+                    </div>
+                    <div class="flex flex-wrap gap-2 pt-1 text-[10px]">
+                        ${ch.link ? `<a href="${ch.link}" target="_blank" class="text-cyan-600 font-bold bg-cyan-50 px-2 py-0.5 rounded">🔗 Online Test Link</a>` : ''}
+                        ${ch.pdfName ? `<span class="text-gray-500 bg-gray-50 px-2 py-0.5 rounded">📄 ${ch.pdfName}</span>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
 
         window.addEventListener('DOMContentLoaded', () => {
             const targetPage = (sessionStorage.getItem('PMS_Session_Active') === 'true') ? 'page2' : 'page1';
@@ -1446,12 +1596,12 @@
                 }
             } catch(e) { console.error("Schedule Render Error:", e); }
 
-            /* BOOKMARKS LIST (FIXED WITH DELETE BUTTON & TRUNCATED LONG URLS) */
+            /* BOOKMARKS LIST */
             try {
                 const bmList = document.getElementById('bm-logs-list');
                 if(bmList) {
                     let db = getSafeData('BookmarksFolder', []);
-                    bmList.innerHTML = db.length === 0 ? `<p class="text-xs text-gray-400 text-center py-4 bg-white rounded-2xl">No bookmarks saved yet.</p>` : db.map(item => `
+                    bmList.innerHTML = db.map(item => `
                         <div class="bg-white p-3 rounded-2xl border border-gray-100 flex justify-between items-center shadow-3xs">
                             <div class="max-w-[65%] overflow-hidden">
                                 <span class="text-xs font-bold text-gray-800 block truncate">${item.title}</span>
